@@ -1861,14 +1861,9 @@ function renderTeacher() {
 // The dump exactly as it arrived, as a .syx file that SysEx tools can send back.
 function saveDump() {
   if (!state.dump) return;
-  const bytes = new Uint8Array(state.dump.messages.flat());
-  const link = document.createElement("a");
-  link.href = URL.createObjectURL(new Blob([bytes], { type: "application/octet-stream" }));
   const stamp = state.dump.at.toISOString().slice(0, 19).replace(/[T:]/g, "-");
-  link.download = `protein-dump-${stamp}.syx`;
-  link.click();
-  URL.revokeObjectURL(link.href);
-  setStatus(`Saved ${link.download} to your downloads.`);
+  const name = ProteinDump.parse(state.dump.messages).name || `protein-dump-${stamp}`;
+  saveSoundAs(name, state.dump.messages.flat());
 }
 
 /* ---------- Library of whole sounds ---------- */
@@ -2422,6 +2417,47 @@ async function sendWholeSound(item) {
   setStatus(`Sent the whole of "${item.name}" to the Protein. Check whether it changed, and whether any memory slot did.`);
 }
 
+/* Sounds can be saved as .syx files anywhere on this computer, and opened from anywhere,
+   with the Mac's own Save and Open dialogs. Chrome remembers the last folder used. */
+const soundFiles = NamedFile.create({
+  db: "protein-grid-files", id: "protein-grid-sounds", extension: ".syx", description: "Protein sound",
+});
+const SOUND_TYPES = [{ description: "Protein sound", accept: { "application/octet-stream": [".syx"] } }];
+
+// Asks where to save a sound, or downloads it where Chrome can't ask.
+async function saveSoundAs(name, bytes) {
+  const safe = String(name || "Untitled").replace(/[\\/:*?"<>|]+/g, " ").trim() || "Untitled";
+  if (!soundFiles.supported()) {
+    downloadBytes(`${safe}.syx`, bytes);
+    setStatus(`Saved "${safe}.syx" to your downloads.`);
+    return;
+  }
+  try {
+    const saved = await soundFiles.saveAs("sound-export", safe, new Uint8Array(bytes));
+    if (saved) setStatus(`Saved "${saved.handle.name}".`);
+  } catch (error) {
+    setStatus(`Couldn't save it: ${error.message}`, true);
+  }
+}
+
+// Opens .syx files from anywhere, adding their sounds to the library.
+async function openSoundFiles() {
+  if (!libraryReady()) return;
+  if (!window.showOpenFilePicker) {
+    $("library-import-file").click();
+    return;
+  }
+  let handles;
+  try {
+    handles = await window.showOpenFilePicker({ id: "protein-grid-sounds", types: SOUND_TYPES, multiple: true });
+  } catch (error) {
+    if (error.name !== "AbortError") setStatus(`Couldn't open that: ${error.message}`, true);
+    return;
+  }
+  const files = await Promise.all(handles.map((handle) => handle.getFile()));
+  await importLibrary(files);
+}
+
 function downloadBytes(name, bytes) {
   const link = document.createElement("a");
   link.href = URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: "application/octet-stream" }));
@@ -2432,27 +2468,33 @@ function downloadBytes(name, bytes) {
   window.setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 }
 
-async function importLibrary(file) {
+async function importLibrary(files) {
   if (!libraryReady()) return;
-  const dumps = ProteinLibrary.split(new Uint8Array(await file.arrayBuffer())).filter((messages) => {
-    try {
-      ProteinDump.parse(messages);
-      return true;
-    } catch (error) {
-      return false;
+  const list = [].concat(files);
+  const named = list.length === 1 ? list[0].name : plural(list.length, "file");
+  let found = 0;
+  let added = 0;
+  for (const file of list) {
+    const dumps = ProteinLibrary.split(new Uint8Array(await file.arrayBuffer())).filter((messages) => {
+      try {
+        ProteinDump.parse(messages);
+        return true;
+      } catch (error) {
+        return false;
+      }
+    });
+    found += dumps.length;
+    for (const messages of dumps) {
+      if (await addToLibrary(messages, file.name, { quiet: true })) added += 1;
+      else if (library.status !== "ready") return;
     }
-  });
-  if (!dumps.length) {
-    setStatus(`${file.name} has no complete Protein sounds.`, true);
+  }
+  if (!found) {
+    setStatus(`${named} ${list.length === 1 ? "has" : "have"} no complete Protein sounds.`, true);
     return;
   }
-  let added = 0;
-  for (const messages of dumps) {
-    if (await addToLibrary(messages, file.name, { quiet: true })) added += 1;
-    else if (library.status !== "ready") return;
-  }
-  const same = dumps.length - added;
-  setStatus(`Added ${plural(added, "sound")} from ${file.name}.${same ? ` ${same === 1 ? "1 was" : `${same} were`} already in the library, or couldn't be saved.` : ""}`);
+  const same = found - added;
+  setStatus(`Added ${plural(added, "sound")} from ${named}.${same ? ` ${same === 1 ? "1 was" : `${same} were`} already in the library, or couldn't be saved.` : ""}`);
 }
 
 function exportAllLibrary() {
@@ -2460,8 +2502,7 @@ function exportAllLibrary() {
     setStatus("The library is empty.", true);
     return;
   }
-  downloadBytes(`protein-library-${new Date().toISOString().slice(0, 10)}.syx`, library.items.flatMap((item) => [...item.bytes]));
-  setStatus(`Downloaded all ${plural(library.items.length, "sound")} as one .syx file.`);
+  saveSoundAs(`protein-library-${new Date().toISOString().slice(0, 10)}`, library.items.flatMap((item) => [...item.bytes]));
 }
 
 function actionButton(label, title, onClick) {
@@ -2503,6 +2544,59 @@ function editTags(name, key) {
   if (answer !== null) changeInfo(key, (entry) => ({ ...entry, tags: answer }));
 }
 
+/* Selecting many sounds at once, to delete them together. Select shows a box beside each
+   sound; Shift-click a box to select every sound between it and the last one clicked.
+   Deleted sounds are moved into a Deleted folder inside the library folder, so they can
+   be put back by moving the files out again. */
+const selection = { on: false, names: new Set(), last: null };
+const DELETED = "Deleted";
+
+function toggleSelecting(on = !selection.on) {
+  selection.on = on;
+  selection.names.clear();
+  selection.last = null;
+  renderLibrary();
+}
+
+function pickSound(name, shown, range) {
+  const names = shown.map((item) => item.name);
+  const want = !selection.names.has(name);
+  if (range && selection.last !== null && names.includes(selection.last)) {
+    const [from, to] = [names.indexOf(selection.last), names.indexOf(name)].sort((a, b) => a - b);
+    for (const other of names.slice(from, to + 1)) {
+      if (want) selection.names.add(other);
+      else selection.names.delete(other);
+    }
+  } else if (want) selection.names.add(name);
+  else selection.names.delete(name);
+  selection.last = name;
+  renderLibrary();
+}
+
+async function deleteSelected() {
+  const items = library.items.filter((item) => selection.names.has(item.name));
+  if (!items.length || !libraryReady()) return;
+  const what = items.length === 1 ? `"${items[0].name}"` : plural(items.length, "sound");
+  if (!window.confirm(`Delete ${what}? ${items.length === 1 ? "It's" : "They're"} moved into the "${DELETED}" folder inside "${library.folder.name}", so you can put ${items.length === 1 ? "it" : "them"} back by moving the files out.`)) return;
+  let moved = 0;
+  try {
+    const bin = await library.subfolder(DELETED);
+    const taken = (await bin.list()).map((file) => file.name);
+    for (const item of items) {
+      const name = SoundFolder.uniqueName(item.name, taken);
+      await bin.write(name, item.bytes);
+      taken.push(name);
+      await library.remove(item);
+      selection.names.delete(item.name);
+      moved += 1;
+    }
+    setStatus(`Moved ${plural(moved, "sound")} into the "${DELETED}" folder.`);
+  } catch (error) {
+    setStatus(`Deleted ${plural(moved, "sound")}, then couldn't go on: ${error.message}`, true);
+  }
+  renderLibrary();
+}
+
 function renderLibrary() {
   renderPatterns();
   renderPatternSound();
@@ -2517,7 +2611,7 @@ function renderLibrary() {
   LibraryButton.render($("library-folder"), $("library-where"), library.status, library.folder?.name);
   const skipped = library.skipped ? ` ${library.skipped} files there aren't single Protein sounds, so they're left out.` : "";
   $("library-state").textContent = ready ? `"${library.folder.name}": ${plural(library.items.length, "sound")}.${skipped}` : folderState[1];
-  for (const id of ["library-add", "library-capture", "library-import", "library-export-all", "library-search"]) $(id).disabled = !ready;
+  for (const id of ["library-add", "library-capture", "library-import", "library-export-all", "library-search", "library-select"]) $(id).disabled = !ready;
   if (state.capture) $("library-add").disabled = true;
 
   const fromOf = (item) => library.info[item.name]?.from || "";
@@ -2529,15 +2623,46 @@ function renderLibrary() {
     renderLibrary();
   }, { disabled: !ready });
   const shown = ready ? library.items.filter((item) => LibraryTags.matches(soundFilter, item.name, library.info[item.name], fromOf(item))) : [];
+  if (!ready && selection.on) toggleSelecting(false);
+  for (const name of [...selection.names]) if (!library.items.some((item) => item.name === name)) selection.names.delete(name);
+  $("library-select").setAttribute("aria-pressed", String(selection.on));
+  $("library-select-bar").hidden = !selection.on;
+  const picked = selection.names.size;
+  const allShown = shown.length > 0 && shown.every((item) => selection.names.has(item.name));
+  $("library-select-count").textContent = picked ? `${plural(picked, "sound")} selected` : "Click the boxes to select sounds. Shift-click selects a run of them.";
+  $("library-select-all").textContent = allShown ? "Select none" : `Select all ${shown.length === library.items.length ? "" : "shown "}(${shown.length})`;
+  $("library-select-all").disabled = !shown.length;
+  $("library-select-all").onclick = () => {
+    for (const item of shown) {
+      if (allShown) selection.names.delete(item.name);
+      else selection.names.add(item.name);
+    }
+    renderLibrary();
+  };
+  $("library-delete-selected").disabled = !picked;
+  $("library-delete-selected").textContent = picked ? `Delete ${picked}` : "Delete";
   $("library-empty").hidden = !ready || shown.length > 0;
   $("library-empty").textContent = !library.items.length
-    ? "No sounds in this folder yet. Add one from the Protein, or import a .syx file."
+    ? "No sounds in this folder yet. Add one from the Protein, or open a .syx file."
     : state.favouritesOnly && !library.items.some(isFavourite)
       ? "No favourites yet. Click the star beside a sound to make it one."
       : "No sounds match.";
   $("library-list").replaceChildren(...shown.map((item) => {
     const row = document.createElement("li");
     row.className = "library-row";
+    if (selection.on) {
+      const box = document.createElement("input");
+      box.type = "checkbox";
+      box.className = "library-pick";
+      box.checked = selection.names.has(item.name);
+      box.setAttribute("aria-label", `Select ${item.name}`);
+      box.addEventListener("click", (event) => {
+        event.preventDefault();
+        pickSound(item.name, shown, event.shiftKey);
+      });
+      row.classList.toggle("picked", box.checked);
+      row.append(box);
+    }
     const favourite = isFavourite(item);
     const star = LibraryTags.star(favourite, item.name, () => toggleFavourite(item));
     const text = document.createElement("span");
@@ -2551,6 +2676,7 @@ function renderLibrary() {
     row.append(star, text,
       actionButton("Load settings", "Send this sound's mapped settings to the Protein", () => loadLibrarySettings(item)),
       actionButton("Send whole sound", "Send the complete sound to the Protein. Not yet tried on a Protein.", () => sendWholeSound(item)),
+      actionButton("Save to\u2026", "Save a copy of this sound as a .syx file anywhere on this computer", () => saveSoundAs(item.name, item.bytes)),
       actionButton("Tags", "Edit this sound's tags", () => editTags(item.name, item.name)),
       actionButton("Rename", "Rename this sound and its file", async () => {
         const name = window.prompt("Rename this sound", item.name)?.trim();
@@ -3678,13 +3804,16 @@ function bindControls() {
   $("library-capture").addEventListener("click", () => {
     if (state.capture || libraryReady()) toggleCapture();
   });
-  $("library-import").addEventListener("click", () => $("library-import-file").click());
+  $("library-import").addEventListener("click", () => openSoundFiles().catch((error) => setStatus(`Couldn't open that: ${error.message}`, true)));
   $("library-import-file").addEventListener("change", (event) => {
-    const [file] = event.target.files;
+    const files = [...event.target.files];
     event.target.value = "";
-    if (file) importLibrary(file).catch((error) => setStatus(`Couldn't import ${file.name}: ${error.message}`, true));
+    if (files.length) importLibrary(files).catch((error) => setStatus(`Couldn't open that: ${error.message}`, true));
   });
   $("library-export-all").addEventListener("click", exportAllLibrary);
+  $("library-select").addEventListener("click", () => toggleSelecting());
+  $("library-select-done").addEventListener("click", () => toggleSelecting(false));
+  $("library-delete-selected").addEventListener("click", () => deleteSelected());
   $("pattern-name").addEventListener("click", renamePattern);
   $("grid-title").addEventListener("click", renamePattern);
   $("pattern-save").addEventListener("click", () => savePattern());
