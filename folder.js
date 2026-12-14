@@ -21,39 +21,15 @@ const SoundFolder = (() => {
     return candidate;
   }
 
-  const byName = (a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" });
-
-  /* Paths inside the library use "/", such as "Acid/Squelch" for Squelch.syx in the Acid
-     folder. A file at the top has no folder: "". */
-  const baseOf = (path) => String(path).split("/").pop();
-  const dirOf = (path) => (String(path).includes("/") ? String(path).slice(0, String(path).lastIndexOf("/")) : "");
-  const join = (dir, name) => (dir ? `${dir}/${name}` : name);
-
-  // With deep, files in folders inside it too, named by their path, and every folder's
-  // path added to folders. Folders starting with a dot are left out, and so are the
-  // top-level folders named in skip, such as Patterns and Backups.
-  async function listFiles(directory, extension, { deep = false, prefix = "", folders = [], skip = [] } = {}) {
+  async function listFiles(directory, extension) {
     const files = [];
     for await (const [fileName, handle] of directory.entries()) {
-      if (fileName.startsWith(".")) continue;
-      if (handle.kind === "directory") {
-        if (!deep || (!prefix && skip.includes(fileName))) continue;
-        folders.push(join(prefix, fileName));
-        files.push(...await listFiles(handle, extension, { deep, prefix: join(prefix, fileName), folders }));
-        continue;
-      }
-      if (handle.kind !== "file" || !fileName.toLowerCase().endsWith(extension)) continue;
+      if (handle.kind !== "file" || fileName.startsWith(".")) continue;
+      if (!fileName.toLowerCase().endsWith(extension)) continue;
       const file = await handle.getFile();
-      files.push({ name: join(prefix, fileName.slice(0, -extension.length)), bytes: new Uint8Array(await file.arrayBuffer()), modified: file.lastModified });
+      files.push({ name: fileName.slice(0, -extension.length), bytes: new Uint8Array(await file.arrayBuffer()), modified: file.lastModified });
     }
-    return files.sort((a, b) => byName(a.name, b.name));
-  }
-
-  // The folder a path is in, made if asked.
-  async function dirFor(root, path, create = false) {
-    let directory = root;
-    for (const part of dirOf(path).split("/").filter(Boolean)) directory = await directory.getDirectoryHandle(part, { create });
-    return directory;
+    return files.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }));
   }
 
   async function writeFile(directory, fileName, bytes) {
@@ -79,18 +55,14 @@ const SoundFolder = (() => {
   /* db names where the folder choice is remembered, extension is the files' ending, and
      check(bytes) throws if a file isn't a sound. status is one of none, permission,
      missing, ready and unsupported. */
-  /* With deep, the library takes in folders inside the folder too, and items are named
-     by their path. */
-  function create({ db, extension = ".syx", check, deep = false, skip = [] }) {
-    const library = { folder: null, status: "none", items: [], info: {}, skipped: 0, folders: [] };
+  function create({ db, extension = ".syx", check }) {
+    const library = { folder: null, status: "none", items: [], info: {}, skipped: 0 };
 
     library.supported = () => typeof window !== "undefined" && Boolean(window.showDirectoryPicker);
 
     library.refresh = async () => {
       try {
-        const folders = [];
-        const files = await listFiles(library.folder, extension, { deep, folders, skip });
-        library.folders = folders.sort(byName);
+        const files = await listFiles(library.folder, extension);
         library.items = [];
         library.skipped = 0;
         for (const file of files) {
@@ -157,78 +129,44 @@ const SoundFolder = (() => {
       return true;
     };
 
-    // The names taken in a folder, "" for the top.
-    const taken = (dir = "") => library.items.filter((item) => dirOf(item.name) === dir).map((item) => baseOf(item.name));
-    const sortItems = () => library.items.sort((a, b) => byName(a.name, b.name));
-    const writePath = async (path, bytes) => writeFile(await dirFor(library.folder, path, true), `${baseOf(path)}${extension}`, bytes);
-    const removePath = async (path) => (await dirFor(library.folder, path)).removeEntry(`${baseOf(path)}${extension}`);
-    async function moveInfo(from, to) {
-      if (!library.info[from]) return;
-      library.info[to] = library.info[from];
-      delete library.info[from];
-      await library.saveInfo();
-    }
+    const taken = () => library.items.map((item) => item.name);
 
-    // Saves a new sound under a free name, in a folder inside if given, and returns its path.
-    library.add = async (name, bytes, details = {}, dir = "") => {
-      const path = join(dir, uniqueName(cleanName(name) || "Sound", taken(dir)));
-      await writePath(path, bytes);
-      library.items.push({ name: path, bytes: new Uint8Array(bytes), modified: Date.now() });
-      sortItems();
+    // Saves a new sound under a free name, and returns the name used.
+    library.add = async (name, bytes, details = {}) => {
+      const fileName = uniqueName(cleanName(name) || "Sound", taken());
+      await writeFile(library.folder, `${fileName}${extension}`, bytes);
+      library.items.push({ name: fileName, bytes: new Uint8Array(bytes), modified: Date.now() });
+      library.items.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }));
       if (Object.keys(details).length) {
-        library.info[path] = details;
+        library.info[fileName] = details;
         await library.saveInfo();
       }
-      return path;
+      return fileName;
     };
 
-    // Writes bytes to a path, over what's there.
-    library.write = (path, bytes) => writePath(path, bytes);
-
-    // Renames a file, keeping it in its folder. Returns its new path.
     library.rename = async (item, name) => {
       const clean = cleanName(name);
-      const dir = dirOf(item.name);
-      if (!clean || clean === baseOf(item.name)) return item.name;
-      const path = join(dir, uniqueName(clean, taken(dir).filter((other) => other !== baseOf(item.name))));
-      await writePath(path, item.bytes);
-      await removePath(item.name);
-      await moveInfo(item.name, path);
-      item.name = path;
-      sortItems();
-      return path;
+      if (!clean || clean === item.name) return item.name;
+      const fileName = uniqueName(clean, taken().filter((other) => other !== item.name));
+      await writeFile(library.folder, `${fileName}${extension}`, item.bytes);
+      await library.folder.removeEntry(`${item.name}${extension}`);
+      if (library.info[item.name]) {
+        library.info[fileName] = library.info[item.name];
+        delete library.info[item.name];
+        await library.saveInfo();
+      }
+      item.name = fileName;
+      return fileName;
     };
 
     // Writes new bytes over a sound's file, keeping its name.
     library.update = async (item, bytes) => {
-      await writePath(item.name, bytes);
+      await writeFile(library.folder, `${item.name}${extension}`, bytes);
       item.bytes = new Uint8Array(bytes);
     };
 
-    // Moves a file into another folder, "" for the top. Returns its new path.
-    library.move = async (item, dir) => {
-      if (dirOf(item.name) === dir) return item.name;
-      const path = join(dir, uniqueName(baseOf(item.name), taken(dir)));
-      await writePath(path, item.bytes);
-      await removePath(item.name);
-      await moveInfo(item.name, path);
-      item.name = path;
-      sortItems();
-      return path;
-    };
-
-    // Makes a folder, inside another if given. Returns its path.
-    library.makeFolder = async (name, inside = "") => {
-      const clean = cleanName(name);
-      if (!clean) throw new Error("A folder needs a name.");
-      const path = join(inside, clean);
-      await dirFor(library.folder, `${path}/x`, true);
-      if (!library.folders.includes(path)) library.folders = [...library.folders, path].sort(byName);
-      return path;
-    };
-
     library.remove = async (item) => {
-      await removePath(item.name);
+      await library.folder.removeEntry(`${item.name}${extension}`);
       library.items = library.items.filter((other) => other !== item);
       if (library.info[item.name]) {
         delete library.info[item.name];
@@ -250,7 +188,7 @@ const SoundFolder = (() => {
     return library;
   }
 
-  return { baseOf, cleanName, create, dirOf, join, uniqueName };
+  return { cleanName, create, uniqueName };
 })();
 
 if (typeof module !== "undefined") module.exports = SoundFolder;

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Protein Grid</title>
-<link rel="stylesheet" href="style.css?v=202612141000">
+<link rel="stylesheet" href="style.css?v=202612141300">
 <script>
   // Set before the page draws, so it doesn't flash the other theme.
   try { if ((localStorage.getItem("midi-grids-theme") || localStorage.getItem("protein-grid-theme")) === "light") document.documentElement.dataset.theme = "light"; } catch {}
@@ -22,6 +22,7 @@
   <nav id="views" class="views" aria-label="Views">
     <button type="button" data-view="grid">Grid</button>
     <button type="button" data-view="synth">Synth</button>
+    <button type="button" data-view="library">Library</button>
   </nav>
   <label title="The key the grid shows. Off shows every note.">Key
     <select id="root"></select>
@@ -65,7 +66,7 @@
     <button id="pattern-save" class="primary" type="button" title="Save this pattern to its file again, with its sound (Cmd+S). The first time, it asks where." data-icon="save">Save</button>
     <button id="pattern-save-as" type="button" title="Save this pattern as a new file, choosing its name and folder (Cmd+Shift+S)" data-icon="save-as">Save as&hellip;</button>
     <button id="pattern-open" type="button" title="Open a pattern file from anywhere on this computer into this pattern" data-icon="open">Open&hellip;</button>
-    <button id="load-pattern" type="button" title="Open the library window at the patterns saved in the library folder" data-icon="library">Saved patterns</button>
+    <button id="load-pattern" type="button" title="Show the patterns saved in the library folder" data-icon="library">Saved patterns</button>
     <div class="spacer"></div>
     <span id="library-where" class="pill library-where">No library folder</span>
     <button id="library-folder" type="button" data-icon="folder">Choose library folder</button>
@@ -210,18 +211,6 @@
         <canvas id="lane-canvas" class="lane-canvas" aria-label="Drawing area for knob movements"></canvas>
       </section>
     </div>
-    <aside class="favourites-panel" aria-labelledby="favourites-title">
-      <div class="favourites-head">
-        <h2 id="favourites-title">Favourites</h2>
-        <button id="browse" class="primary" type="button" title="Open the library, with its folders, to find, send and organise sounds and patterns" data-icon="library">Browse library&hellip;</button>
-      </div>
-      <p id="favourites-place" class="library-note"></p>
-      <h3 class="favourites-group">Sounds</h3>
-      <ul id="favourite-sounds" class="favourites-list"></ul>
-      <h3 class="favourites-group">Patterns</h3>
-      <ul id="favourite-patterns" class="favourites-list"></ul>
-      <p id="favourites-empty" class="library-note"></p>
-    </aside>
   </div>
   <p class="hint">Click: add or remove a step. Drag from an empty step: draw a note. Drag the left of a note: move its start. Drag the right of a note: change its length. Cmd-drag: fill steps. Right-click: edit a step. Shift-click: velocity. Hold a note name to hear it, for as long as you hold it. Click step numbers: choose steps. Space: play and stop. T: triplets.</p>
 </div>
@@ -242,7 +231,7 @@
     <button id="read-protein" type="button" title="Waits for the Protein to send its current sound, from Presets, Actions, Send">Read from Protein</button>
     <button id="teach-read" type="button" title="Two presses of Send on the Protein teach the page where your mapped settings are in its sound dump">Teach reading</button>
     <button id="save-dump" type="button" title="Save the sound dump the Protein sent as a .syx file, anywhere on this computer" hidden>Save dump&hellip;</button>
-    <button id="dump-to-library" type="button" title="Add the whole sound the Protein sent to the library" hidden>Add to library</button>
+    <button id="dump-to-library" type="button" title="Add the whole sound the Protein sent to the Library tab" hidden>Add to library</button>
     <div class="spacer"></div>
     <div class="vary-bar">
       <span class="group-label">Vary</span>
@@ -291,26 +280,15 @@
   <div id="synth-sections" class="synth-sections"></div>
 </div>
 
-<dialog id="browser" class="browser" aria-labelledby="browser-title">
-  <div class="browser-head">
-    <h2 id="browser-title">Library</h2>
-    <span id="browser-place" class="library-note"></span>
-    <div class="spacer"></div>
-    <button id="browser-folder" type="button" data-icon="folder" title="Choose the folder on this computer where the library is kept">Choose library folder&hellip;</button>
-    <button id="browser-close" type="button">Close</button>
-  </div>
-  <div class="browser-body">
-    <nav id="browser-tree" class="browser-tree" aria-label="Folders"></nav>
-    <div class="browser-main">
-  <section id="browser-sounds" class="library-card" aria-labelledby="library-title">
+<div id="library-view" class="view library-view" hidden>
+  <section class="library-card" aria-labelledby="library-title">
     <div class="library-head">
-      <h2 id="library-title">Sounds</h2>
+      <h2 id="library-title">Sound library</h2>
       <div class="spacer"></div>
       <button id="library-add" class="primary" type="button" title="Waits for the Protein to send its current sound, and adds the whole sound to the library">Add from Protein</button>
       <button id="library-capture" class="toggle" type="button" aria-pressed="false" title="Keeps listening, and saves every sound the Protein sends, one after another. Step through its presets, pressing Send on each.">Capture presets</button>
       <button id="library-import" type="button" title="Open .syx files from anywhere on this computer, adding their sounds to the library" data-icon="open">Open&hellip;</button>
       <button id="library-export-all" type="button" title="Save every sound in the library as one .syx file, anywhere on this computer, to share or send with other tools" data-icon="save-as">Save all to&hellip;</button>
-      <button id="browser-new-folder" type="button" title="Make a folder inside the one you're looking at, to sort sounds into">New folder</button>
       <button id="library-select" class="toggle" type="button" aria-pressed="false" title="Select many sounds at once, to delete them together">Select</button>
       <input id="library-import-file" type="file" accept=".syx,application/octet-stream" multiple hidden>
     </div>
@@ -330,17 +308,14 @@
     </div>
     <p id="library-empty" class="library-note">No sounds in this folder yet. Add one from the Protein, or open a .syx file.</p>
     <ul id="library-list" class="library-list"></ul>
-  </section>
-  <section id="browser-patterns" class="library-card" aria-labelledby="patterns-title" hidden>
-    <h2 id="patterns-title" class="patterns-title">Patterns</h2>
+
+    <h2 class="patterns-title">Patterns</h2>
     <input id="pattern-search" type="search" placeholder="Search patterns and tags" aria-label="Search patterns" spellcheck="false">
     <div id="pattern-tags" class="tag-bar library-tags" role="group" aria-label="Show only favourite patterns, or those with a tag"></div>
     <p id="patterns-empty" class="library-note"></p>
     <ul id="pattern-list" class="library-list"></ul>
   </section>
-    </div>
-  </div>
-</dialog>
+</div>
 
 <div id="note-editor" class="note-editor" role="dialog" aria-labelledby="editor-title" hidden>
   <h2 id="editor-title"></h2>
@@ -436,14 +411,12 @@
       <li><b>Vary</b> nudges the known settings a little or a lot, leaving tuning, pan and volume alone. <b>Hear original</b> flips between the sound before you started and the new one. Both work on the layer shown.</li>
       <li><b>Read from Protein</b> and <b>Teach reading</b> cover layer A for now. <b>Read from Protein</b> updates the sliders from the Protein's current sound, such as after choosing a preset there. Click it, then on the Protein press <b>Presets</b>, open the Actions menu and choose <b>Send</b>. Chrome asks for SysEx permission the first time. The Protein can't be asked for its sound, so it takes that press of Send each time.</li>
       <li><b>Teach reading</b> is needed once, after mapping, and again if you change mappings. It takes two presses of Send: the first keeps your sound, then the page sets each mapped setting to a test value, and the second shows where each one is in the Protein's dump. Your sound is put back afterwards. Settings it can't find are named in the status line. What it learns is kept in this browser.</li>
-      <li><b>Save dump&hellip;</b> saves the last sound the Protein sent as a .syx file, wherever you choose, and <b>Add to library</b> saves it in the library folder.</li>
+      <li><b>Save dump&hellip;</b> saves the last sound the Protein sent as a .syx file, wherever you choose, and <b>Add to library</b> saves it in the Library tab's folder.</li>
       <li>Mod slots' sources and targets, effect types and their deeper settings, and the arpeggiator and sequencer are set on the Protein.</li>
     </ul>
 
-    <h3>Library</h3>
+    <h3>Library tab</h3>
     <ul>
-      <li><b>Browse library&hellip;</b>, at the top of the Favourites panel beside the grid, opens the library in its own window. Its folders are on the left: <b>All sounds</b>, the library folder itself, each folder inside it, and <b>Patterns</b>. <b>New folder</b> makes one inside the folder you're looking at, and new sounds go into that folder too. Drag a sound onto a folder, or use <b>Move to&hellip;</b> beside it, to move it. Folders you make in Finder show up too.</li>
-      <li>Click the star beside a sound or pattern to make it a favourite. Favourites stay in the panel beside the grid: click a sound there to send the whole sound to the Protein, or a pattern to put it into the pattern you're on. <b>Saved patterns</b>, beside Save, opens the window at the patterns.</li>
       <li><b>Choose library folder</b>, at the end of the row with Save, picks where your library is kept: any folder on this computer, or one in Google Drive or the like to reach it from other computers too. The page remembers it and saves there from then on. After Chrome restarts it may ask again: click <b>Allow library folder</b>. <b>Change library folder</b> moves to another one, and the label beside it shows which folder is in use. <b>Saved patterns</b> shows what's saved there.</li>
       <li>The bar at the top of the Grid tab shows the name of the pattern you're on, large. <b>Save</b> (Cmd+S) saves it to its file again, under the same name, with its notes, bars, knob movements, tempo and sound. The first time, and with <b>Save as&hellip;</b> (Cmd+Shift+S), the Mac's Save dialog asks for a name and a folder. It starts in the library folder's <b>Patterns</b> folder, then in wherever you saved last. <b>Open&hellip;</b> opens a pattern file from anywhere into the pattern you're on. <b>Saved patterns</b> goes to the patterns in the library folder on the Library tab, where <b>Load</b> puts one into the pattern you're on. A pattern you load from there or open saves back to its own file. <b>Duplicate</b> makes a copy that doesn't, so its first Save asks where. Undo brings back what was there before a load.</li>
       <li><b>New</b>, beside Save, starts the pattern you're on again: no notes, no name and no file. If it has changes that aren't saved, it asks first: <b>Save first</b> saves them, <b>Don't save</b> throws them away, and <b>Cancel</b> leaves everything as it is. Undo brings the pattern back. The Protein's sound isn't changed.</li>
@@ -510,7 +483,7 @@
 <script src="dump.js?v=202612140400"></script>
 <script src="library.js?v=202611251300"></script>
 <script src="named-file.js?v=202611251300"></script>
-<script src="folder.js?v=202612141000"></script>
+<script src="folder.js?v=202612141300"></script>
 <script src="sync.js?v=202611251300"></script>
 <script src="backup.js?v=202611251300"></script>
 <script src="recorder.js?v=202611251300"></script>
@@ -519,7 +492,7 @@
 <script src="library-button.js?v=202611261400"></script>
 <script src="grid-icons.js?v=202611261000"></script>
 <script src="new-work.js?v=202612140700"></script>
-<script src="app.js?v=202612141000"></script>
+<script src="app.js?v=202612141300"></script>
 <script>
   // The tools menu closes when you click elsewhere or press Escape.
   document.addEventListener("click", (event) => {
