@@ -2614,6 +2614,68 @@ async function deleteSelected() {
   renderLibrary();
 }
 
+/* Each sound's own tempo, read from its file, which the Library shows and can change. A
+   changed sound is saved to its file; Send whole sound puts it on the Protein. */
+const tempoCache = new WeakMap();
+function soundTempo(item) {
+  if (!tempoCache.has(item.bytes)) {
+    let bpm = null;
+    try {
+      bpm = ProteinDump.tempoOf(ProteinDump.parse(ProteinLibrary.split(item.bytes)[0]).values);
+    } catch (error) {
+      bpm = null;
+    }
+    tempoCache.set(item.bytes, bpm);
+  }
+  return tempoCache.get(item.bytes);
+}
+
+function askTempo(what, current) {
+  const { min, max } = ProteinDump.TEMPO;
+  const answer = window.prompt(`Tempo for ${what}, in BPM (${min} to ${max})`, current ?? "");
+  if (answer === null || !answer.trim()) return null;
+  const bpm = Math.round(Number(answer));
+  if (!Number.isFinite(Number(answer)) || bpm < min || bpm > max) {
+    setStatus(`The tempo has to be a number from ${min} to ${max}.`, true);
+    return null;
+  }
+  return bpm;
+}
+
+async function setTempoOf(items, bpm) {
+  let changed = 0;
+  try {
+    for (const item of items) {
+      if (soundTempo(item) === bpm) continue;
+      const [messages] = ProteinLibrary.split(item.bytes);
+      await library.update(item, ProteinDump.setTempo(messages, bpm).flat());
+      changed += 1;
+    }
+  } catch (error) {
+    setStatus(`Set ${plural(changed, "sound")} to ${bpm} BPM, then couldn't go on: ${error.message}`, true);
+    renderLibrary();
+    return;
+  }
+  const what = items.length === 1 ? `"${items[0].name}"` : plural(items.length, "sound");
+  setStatus(changed
+    ? `Set ${what} to ${bpm} BPM and saved ${changed === 1 ? "it" : "them"}. Send whole sound puts ${items.length === 1 ? "it" : "one"} on the Protein with the new tempo.`
+    : `${items.length === 1 ? `"${items[0].name}" is` : "They're all"} already at ${bpm} BPM.`);
+  renderLibrary();
+}
+
+function editTempo(item) {
+  const bpm = askTempo(`"${item.name}"`, soundTempo(item));
+  if (bpm !== null && libraryReady()) setTempoOf([item], bpm);
+}
+
+function tempoSelected() {
+  const items = library.items.filter((item) => selection.names.has(item.name));
+  if (!items.length) return;
+  const tempos = [...new Set(items.map(soundTempo))];
+  const bpm = askTempo(items.length === 1 ? `"${items[0].name}"` : plural(items.length, "sound"), tempos.length === 1 ? tempos[0] : null);
+  if (bpm !== null && libraryReady()) setTempoOf(items, bpm);
+}
+
 function renderLibrary() {
   renderPatterns();
   renderPatternSound();
@@ -2657,6 +2719,7 @@ function renderLibrary() {
     renderLibrary();
   };
   $("library-delete-selected").disabled = !picked;
+  $("library-tempo-selected").disabled = !picked;
   $("library-delete-selected").textContent = picked ? `Delete ${picked}` : "Delete";
   $("library-empty").hidden = !ready || shown.length > 0;
   $("library-empty").textContent = !library.items.length
@@ -2690,7 +2753,11 @@ function renderLibrary() {
     text.append(from);
     const pills = LibraryTags.pills(library.info[item.name]);
     if (pills) text.append(pills);
-    row.append(star, text,
+    const bpm = soundTempo(item);
+    const tempo = actionButton(bpm === null ? "-- BPM" : `${bpm} BPM`, "This sound's own tempo. Click to change it", () => editTempo(item));
+    tempo.className = "tempo";
+    tempo.disabled = bpm === null;
+    row.append(star, text, tempo,
       actionButton("Load settings", "Send this sound's mapped settings to the Protein", () => loadLibrarySettings(item)),
       actionButton("Send whole sound", "Send the complete sound to the Protein. Not yet tried on a Protein.", () => sendWholeSound(item)),
       actionButton("Save to\u2026", "Save a copy of this sound as a .syx file anywhere on this computer", () => saveSoundAs(item.name, item.bytes)),
@@ -3831,6 +3898,7 @@ function bindControls() {
   $("library-select").addEventListener("click", () => toggleSelecting());
   $("library-select-done").addEventListener("click", () => toggleSelecting(false));
   $("library-delete-selected").addEventListener("click", () => deleteSelected());
+  $("library-tempo-selected").addEventListener("click", tempoSelected);
   $("pattern-name").addEventListener("click", renamePattern);
   $("grid-title").addEventListener("click", renamePattern);
   $("pattern-save").addEventListener("click", () => savePattern());

@@ -299,6 +299,7 @@ button.primary { min-width: 68px; background: var(--accent); border-color: var(-
 .library-select-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0; padding: 6px 8px; border: 1px solid var(--accent); border-radius: 6px; font-size: 12px; }
 .library-select-bar button { height: 26px; padding: 0 8px; font-size: 12px; }
 #library-delete-selected:not(:disabled) { color: #fff; background: #c0392b; border-color: #c0392b; }
+.library-row .tempo { min-width: 66px; font-variant-numeric: tabular-nums; }
 .library-pick { width: 16px; height: 16px; margin: 0 4px; accent-color: var(--accent); cursor: pointer; }
 .library-row.picked { background: color-mix(in srgb, var(--accent) 12%, transparent); }
 .library-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 5px 0; border-top: 1px solid var(--line); }

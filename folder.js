@@ -159,6 +159,12 @@ const SoundFolder = (() => {
       return fileName;
     };
 
+    // Writes new bytes over a sound's file, keeping its name.
+    library.update = async (item, bytes) => {
+      await writeFile(library.folder, `${item.name}${extension}`, bytes);
+      item.bytes = new Uint8Array(bytes);
+    };
+
     library.remove = async (item) => {
       await library.folder.removeEntry(`${item.name}${extension}`);
       library.items = library.items.filter((other) => other !== item);

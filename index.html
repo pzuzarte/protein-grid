@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Protein Grid</title>
-<link rel="stylesheet" href="style.css?v=202612140200">
+<link rel="stylesheet" href="style.css?v=202612140400">
 <script>
   // Set before the page draws, so it doesn't flash the other theme.
   try { if ((localStorage.getItem("midi-grids-theme") || localStorage.getItem("protein-grid-theme")) === "light") document.documentElement.dataset.theme = "light"; } catch {}
@@ -301,6 +301,7 @@
       <span id="library-select-count"></span>
       <div class="spacer"></div>
       <button id="library-select-all" type="button">Select all</button>
+      <button id="library-tempo-selected" type="button" title="Set the tempo of every selected sound">Set tempo</button>
       <button id="library-delete-selected" type="button" title="Move the selected sounds into the Deleted folder inside the library folder">Delete</button>
       <button id="library-select-done" type="button">Done</button>
     </div>
@@ -424,6 +425,7 @@
       <li><b>Load settings</b> sends the sound's mapped settings as controllers, and shows them on the Synth tab. It needs <b>Teach reading</b> to have been done. Settings that aren't mapped stay as they are on the Protein.</li>
       <li><b>Send whole sound</b> sends the complete dump back to the Protein. This hasn't been tried on a Protein yet. It may replace the sound you're playing, and it isn't known whether it also writes over a memory slot, so keep a copy of anything you want first.</li>
       <li><b>Open&hellip;</b> picks .syx files from anywhere on this computer and adds every sound in them to the library folder. <b>Save to&hellip;</b> beside a sound saves a copy of it anywhere you like, and <b>Save all to&hellip;</b> saves the whole library as one file. Chrome remembers the last folder you used.</li>
+      <li>The <b>BPM</b> button beside a sound shows its own tempo, which its arpeggiator, sequencer and clocked LFOs use when the Protein isn't following a clock. Click it to type a new one, from 20 to 400. The sound's file is changed, and <b>Send whole sound</b> puts it on the Protein with that tempo. To change many, click <b>Select</b>, tick them and click <b>Set tempo</b>. The tempo's range was worked out from saved sounds, not from Waldorf.</li>
       <li>To delete many sounds at once, click <b>Select</b>, tick the sounds, or Shift-click a box to tick every sound between it and the last one, or use <b>Select all</b>, which picks every sound the search and tags are showing. Then click <b>Delete</b> and confirm once. They're moved into a <b>Deleted</b> folder inside the library folder, so you can put any back by moving its file out.</li>
     </ul>
 
@@ -476,10 +478,10 @@
 
 <script src="music.js?v=202611251300"></script>
 <script src="params.js?v=202611251300"></script>
-<script src="dump.js?v=202611251300"></script>
+<script src="dump.js?v=202612140400"></script>
 <script src="library.js?v=202611251300"></script>
 <script src="named-file.js?v=202611251300"></script>
-<script src="folder.js?v=202611251300"></script>
+<script src="folder.js?v=202612140400"></script>
 <script src="sync.js?v=202611251300"></script>
 <script src="backup.js?v=202611251300"></script>
 <script src="recorder.js?v=202611251300"></script>
@@ -487,7 +489,7 @@
 <script src="library-tags.js?v=202611261900"></script>
 <script src="library-button.js?v=202611261400"></script>
 <script src="grid-icons.js?v=202611261000"></script>
-<script src="app.js?v=202612140300"></script>
+<script src="app.js?v=202612140400"></script>
 <script>
   // The tools menu closes when you click elsewhere or press Escape.
   document.addEventListener("click", (event) => {

@@ -185,7 +185,42 @@ const ProteinDump = (() => {
     return result;
   }
 
-  return { FX_PREFIXES, GUESSES, STEPPED, isEmpty, learn, parse, read, steppedCc, teachValues };
+  /* A sound's own tempo, kept as tbpm from 0 to 1. Every saved preset tried gave a whole
+     number of BPM with 20 + 380 x tbpm, most of them 120, so that's taken as its range.
+     Worked out from saved sounds, not from Waldorf. */
+  const TEMPO = { key: "tbpm", min: 20, max: 400 };
+  const tempoOf = (values) => (TEMPO.key in values ? Math.round(TEMPO.min + (TEMPO.max - TEMPO.min) * values[TEMPO.key]) : null);
+
+  const fromFloat = (value) => {
+    const view = new DataView(new ArrayBuffer(4));
+    view.setFloat32(0, value);
+    return view.getUint32(0);
+  };
+  const sevens = (number) => [(number >>> 28) & 0x0F, (number >>> 21) & 0x7F, (number >>> 14) & 0x7F, (number >>> 7) & 0x7F, number & 0x7F];
+
+  // A copy of the dump's messages with one setting changed, and each changed message's
+  // checksum worked out again. Throws if the dump doesn't have the setting.
+  function setValue(messages, key, value) {
+    const copies = messages.map((message) => [...message]);
+    for (const [index, message] of copies.entries()) {
+      const start = 8 + (index === 0 ? NAME_BYTES : 0);
+      for (let at = start; at + RECORD <= message.length - 2; at += RECORD) {
+        if (text(bits(message.slice(at, at + 5))) !== key) continue;
+        message.splice(at + 5, 5, ...sevens(fromFloat(value)));
+        message[message.length - 2] = message.slice(1, -2).reduce((total, byte) => total + byte, 0) & 0x7F;
+        return copies;
+      }
+    }
+    throw new Error(`The sound has no ${key} setting.`);
+  }
+
+  // A copy of the dump set to a tempo in BPM, a whole number from 20 to 400.
+  function setTempo(messages, bpm) {
+    const clamped = Math.max(TEMPO.min, Math.min(TEMPO.max, Math.round(bpm)));
+    return setValue(messages, TEMPO.key, (clamped - TEMPO.min) / (TEMPO.max - TEMPO.min));
+  }
+
+  return { FX_PREFIXES, GUESSES, STEPPED, TEMPO, isEmpty, learn, parse, read, setTempo, setValue, steppedCc, teachValues, tempoOf };
 })();
 
 if (typeof module !== "undefined") module.exports = ProteinDump;

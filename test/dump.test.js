@@ -116,3 +116,19 @@ test("stepped values come back in the middle of their range", () => {
     }
   }
 });
+
+test("a sound's tempo is read from tbpm, and setting it changes only that, with good checksums", () => {
+  const messages = encode("Tempo", { fcu1: 0.5, tbpm: (120 - 20) / 380, fre1: 0.25 }, 2);
+  const before = ProteinDump.parse(messages);
+  assert.equal(ProteinDump.tempoOf(before.values), 120);
+  const changed = ProteinDump.setTempo(messages, 137);
+  const after = ProteinDump.parse(changed);
+  assert.equal(ProteinDump.tempoOf(after.values), 137);
+  assert.equal(after.name, "Tempo");
+  assert.equal(after.values.fcu1, before.values.fcu1);
+  assert.equal(after.values.fre1, before.values.fre1);
+  assert.deepEqual(messages, encode("Tempo", { fcu1: 0.5, tbpm: (120 - 20) / 380, fre1: 0.25 }, 2), "the original is left as it was");
+  assert.equal(ProteinDump.tempoOf(ProteinDump.parse(ProteinDump.setTempo(messages, 999)).values), 400);
+  assert.throws(() => ProteinDump.setTempo(encode("None", { fcu1: 0.5 }), 120), /tbpm/);
+  assert.equal(ProteinDump.tempoOf({}), null);
+});
