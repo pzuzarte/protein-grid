@@ -2388,8 +2388,20 @@ function loadLibrarySettings(item) {
   setStatus(`${sent} Only settings Teach reading found are sent; the rest of the sound stays as it is on the Protein. Hear original on the Synth tab brings back the sound you had.`, !state.output || !mapped);
 }
 
-// The dump exactly as it arrived, a message at a time, so the Protein can keep up.
+/* The dump exactly as it arrived, a message at a time, so the Protein can keep up. A dump
+   is 6 messages of about 1000 bytes. Each takes about a third of a second at MIDI's
+   31250 baud, and the Protein needs time to take each one in. Sent close together, it
+   kept the first, which has the name, and lost the rest, so the name changed but not the
+   sound. So each message waits until the last has had time to arrive, and a little more. */
+const SEND_BYTE_MS = 0.32; // One byte at 31250 baud: 10 bits.
+const SEND_SETTLE_MS = 150;
+const wait = (ms) => new Promise((resolve) => window.setTimeout(resolve, ms));
+
 async function sendWholeSound(item) {
+  if (state.sendingSound) {
+    setStatus(`Still sending "${state.sendingSound}". Wait for it to finish.`, true);
+    return;
+  }
   const found = libraryDump(item);
   if (!found) return;
   if (!state.sendWarned && !window.confirm("Sending a whole sound hasn't been tried on a Protein yet. It may replace the sound you're playing, and it isn't known whether it also writes over a memory slot. Keep a copy of anything you want first. Send it?")) return;
@@ -2399,22 +2411,27 @@ async function sendWholeSound(item) {
     return;
   }
   state.sendWarned = true;
-  let at = performance.now();
+  state.sendingSound = item.name;
+  const port = state.output;
+  const total = found.messages.length;
   try {
-    for (const message of found.messages) {
-      state.output.send(message, at);
-      at += 40;
+    for (const [index, message] of found.messages.entries()) {
+      setStatus(`Sending "${item.name}" to the Protein: part ${index + 1} of ${total}...`);
+      port.send(message);
+      await wait(Math.ceil(message.length * SEND_BYTE_MS) + SEND_SETTLE_MS);
     }
   } catch (error) {
     setStatus(`Sending failed: ${error.message}`, true);
     return;
+  } finally {
+    state.sendingSound = null;
   }
   if (state.readMap) {
     resetVary();
     Object.assign(state.values, ProteinDump.read(found.dump.values, state.readMap.map, state.readMap.fx));
     saveSoon();
   }
-  setStatus(`Sent the whole of "${item.name}" to the Protein. Check whether it changed, and whether any memory slot did.`);
+  setStatus(`Sent the whole of "${item.name}" to the Protein, all ${total} parts. If the name changed but the sound didn't, say so: the Protein may need longer between parts.`);
 }
 
 /* Sounds can be saved as .syx files anywhere on this computer, and opened from anywhere,
