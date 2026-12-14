@@ -376,3 +376,34 @@ button.pattern-name.untitled { color: var(--muted); }
 /* New's question: save first, don't save, or cancel. The same on every grid. */
 dialog.help.new-dialog { width: min(520px, calc(100vw - 32px)); height: fit-content; max-height: calc(100dvh - 32px); flex: none; }
 .new-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+
+/* The library window, Browse library, with its folders on the left, as in TD-3 Grid. */
+.browser { width: min(1040px, calc(100vw - 32px)); height: min(760px, calc(100dvh - 32px)); padding: 0; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
+.browser[open] { display: flex; flex-direction: column; }
+.browser::backdrop { background: rgba(0, 0, 0, 0.65); }
+.browser-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--line); }
+.browser-head h2 { margin: 0; font-size: 16px; }
+.browser-body { display: flex; flex: 1; min-height: 0; }
+.browser-tree { width: 220px; flex: none; padding: 8px; overflow-y: auto; border-right: 1px solid var(--line); }
+.browser-tree button { display: flex; width: 100%; gap: 6px; height: auto; min-height: 28px; margin: 1px 0; text-align: left; background: none; border-color: transparent; }
+.browser-tree button span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.browser-tree button small { color: var(--muted); }
+.browser-tree button[aria-current="true"] { color: var(--accent); font-weight: 700; background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.browser-tree .drop { outline: 2px dashed var(--accent); }
+.browser-main { flex: 1; min-width: 0; overflow-y: auto; }
+.browser-main .library-card { max-width: none; margin: 0; border: 0; border-radius: 0; background: none; }
+.browser-main .library-card[hidden] { display: none; }
+.library-row select { height: 26px; padding: 0 6px; font-size: 12px; }
+
+/* Favourites beside the grid: starred sounds and patterns, a click away. */
+.favourites-panel { width: 230px; flex: none; display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; overflow-y: auto; border-left: 1px solid var(--line); background: var(--panel); }
+.favourites-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.favourites-head h2 { flex: 1; margin: 0; font-size: 14px; }
+.favourites-group { margin: 6px 0 0; color: var(--muted); font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
+.favourites-group[hidden] { display: none; }
+.favourites-list { margin: 0; padding: 0; list-style: none; }
+.favourites-list li { display: flex; align-items: center; gap: 2px; border-top: 1px solid var(--line); }
+.favourites-list .favourite { width: 24px; padding: 0; color: var(--accent); font-size: 14px; background: none; border-color: transparent; }
+.favourites-list .load { flex: 1; min-width: 0; height: auto; min-height: 28px; padding: 3px 6px; text-align: left; white-space: normal; overflow-wrap: anywhere; line-height: 1.25; background: none; border-color: transparent; }
+.favourites-list .load small { display: block; color: var(--muted); font-size: 11px; }
+@media (max-width: 900px) { .favourites-panel { display: none; } }
