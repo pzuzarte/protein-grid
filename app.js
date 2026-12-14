@@ -339,6 +339,7 @@ function duplicatePattern() {
   state.slots[target] = JSON.parse(JSON.stringify(slot()));
   // The copy is a new pattern, so it doesn't save over the original's file.
   state.slots[target].fileKey = null;
+  delete state.slots[target].saved;
   if (state.slots[target].name) state.slots[target].name = `${state.slots[target].name} copy`;
   switchTo(target);
   setStatus(`Copied to pattern ${target + 1}.`);
@@ -2016,6 +2017,40 @@ function patternContents(index) {
   return new TextEncoder().encode(JSON.stringify(data, null, 1));
 }
 
+/* New starts the pattern you're on again: no notes, no name and no file. If it has
+   changes that aren't saved, it asks first, as every grid does. */
+const patternSignature = (item) => JSON.stringify({ bars: item.bars, notes: item.notes, lanes: item.lanes || null });
+const patternHasNotes = (item) => item.notes.length > 0 || Boolean(item.lanes && Object.keys(item.lanes).length);
+const patternUnsaved = (item = slot()) => patternHasNotes(item) && item.saved !== patternSignature(item);
+
+function newPattern() {
+  const index = state.current;
+  const item = slot();
+  const name = item.name;
+  const hasFile = Boolean(item.fileKey);
+  return NewWork.run({
+    unsaved: patternUnsaved(item),
+    what: name ? `"${name}" has changes that aren't saved yet.` : `Pattern ${index + 1} isn't saved yet.`,
+    lose: `New empties pattern ${index + 1} and takes off its name, to start again. Undo brings it back.`,
+    saveLabel: hasFile ? "Save first" : "Save as\u2026",
+    save: async () => {
+      await savePattern();
+      return !patternUnsaved(state.slots[index]);
+    },
+    start: () => {
+      stop();
+      closeNoteEditor({ restoreFocus: false });
+      remember();
+      resetVary();
+      state.slots[index] = { bars: 4, notes: [] };
+      state.page = 0;
+      renderAll();
+      saveSoon();
+      setStatus(`New: pattern ${index + 1} is empty and untitled. Save asks where to save it. Undo brings back what was there.`);
+    },
+  });
+}
+
 // Save writes to the pattern's file again. Save as, or Save with no file yet, asks where.
 async function savePattern({ asNew = false } = {}) {
   const index = state.current;
@@ -2041,6 +2076,7 @@ async function savePattern({ asNew = false } = {}) {
       item.fileKey = key;
     }
     item.name = saved.name;
+    item.saved = patternSignature(item);
     saveSoon();
     renderPatternName();
     if (library.status === "ready") await readPatterns();
@@ -2107,6 +2143,7 @@ function loadSavedPattern(item) {
   remember();
   state.slots[state.current] = { bars: item.bars, notes: JSON.parse(JSON.stringify(item.notes)), name: item.name, fileKey: item.fileKey || null };
   if (item.lanes) state.slots[state.current].lanes = JSON.parse(JSON.stringify(item.lanes));
+  state.slots[state.current].saved = patternSignature(state.slots[state.current]);
   if (item.sound) state.slots[state.current].sound = JSON.parse(JSON.stringify(item.sound));
   if (item.bpm) state.bpm = item.bpm;
   if (item.notes.length) {
@@ -3901,6 +3938,7 @@ function bindControls() {
   $("library-tempo-selected").addEventListener("click", tempoSelected);
   $("pattern-name").addEventListener("click", renamePattern);
   $("grid-title").addEventListener("click", renamePattern);
+  $("pattern-new").addEventListener("click", newPattern);
   $("pattern-save").addEventListener("click", () => savePattern());
   $("pattern-save-as").addEventListener("click", () => savePattern({ asNew: true }));
   $("pattern-open").addEventListener("click", openPattern);
@@ -3931,7 +3969,7 @@ function bindControls() {
 
   const typing = (target) => /^(INPUT|SELECT|TEXTAREA)$/.test(target.tagName);
   window.addEventListener("keydown", (event) => {
-    if ($("help").open) return;
+    if ($("help").open || NewWork.isOpen()) return;
     if (event.key === "?" && !typing(event.target)) {
       openHelp();
       return;
