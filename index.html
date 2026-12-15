@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Protein Grid</title>
-<link rel="stylesheet" href="style.css?v=202612141300">
+<link rel="stylesheet" href="style.css?v=202612142000">
 <script>
   // Set before the page draws, so it doesn't flash the other theme.
   try { if ((localStorage.getItem("midi-grids-theme") || localStorage.getItem("protein-grid-theme")) === "light") document.documentElement.dataset.theme = "light"; } catch {}
@@ -74,9 +74,10 @@
   <section class="bar slots-bar" aria-label="Patterns">
     <span class="group-label">Pattern</span>
     <div id="slots" class="slots"></div>
-    <label class="pattern-sound" title="The sound this pattern plays with. Its settings are sent to the Protein whenever the pattern starts. Whatever's loaded leaves the sound as it is.">Sound
+    <label class="pattern-sound" title="The sound this pattern plays with. Its settings are sent to the Protein whenever the pattern starts. What's loaded leaves the sound as it is, and Save keeps the pattern with it.">Sound
       <select id="pattern-sound"></select>
     </label>
+    <span id="heard-sound" class="heard-sound"></span>
     <div class="spacer"></div>
     <label>Idea
       <select id="generator"></select>
@@ -378,7 +379,8 @@
     <ul>
       <li><b>Sound</b>, beside the patterns, chooses the sound a pattern plays with. Whenever you load that pattern or switch to it, by clicking its number, in a chain or from Song Grid, its sound is sent to the Protein: its settings that are mapped on the Synth tab are sent, so the rest of the sound stays as it is. Sounds from the sound library can be chosen once Teach reading has been done.</li>
       <li>Play doesn't send it again, so a patch you choose on the synth while it plays stays until you switch patterns. To keep a different sound with the pattern, choose it in <b>Sound</b> and click <b>Save</b>.</li>
-      <li><b>Whatever's loaded</b> sends nothing, so the pattern plays with the sound the Protein has at the time.</li>
+      <li><b>What's loaded</b> sends nothing, so the pattern plays with the sound the Protein has at the time. The menu, and <b>Hearing</b> beside it, show which sound that is, as far as the page knows: the last one it sent, with ", edited" once knobs have moved.</li>
+      <li>Saving a pattern set to What's loaded keeps the mapped settings in the controls with it, under the name shown, edits included. The pattern then plays with that sound, and so does it when you load it again or add it to a song in Song Grid. The page can't read the Protein itself, so only settings it knows are kept.</li>
       <li>The pattern keeps its own copy of the sound, so it isn't changed by renaming or deleting the sound later. <b>Save</b> saves it with the pattern, and <b>Duplicate</b> copies it.</li>
     </ul>
 
@@ -492,7 +494,7 @@
 <script src="library-button.js?v=202611261400"></script>
 <script src="grid-icons.js?v=202611261000"></script>
 <script src="new-work.js?v=202612140700"></script>
-<script src="app.js?v=202612141700"></script>
+<script src="app.js?v=202612142000"></script>
 <script>
   // The tools menu closes when you click elsewhere or press Escape.
   document.addEventListener("click", (event) => {

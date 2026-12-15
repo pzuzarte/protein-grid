@@ -252,6 +252,35 @@ function sendPatternSound() {
   const sound = slot().sound;
   if (!sound || !state.output) return;
   applySound(onLayer(sound.values));
+  markHeard(sound.name);
+}
+
+/* The sound the Protein is playing, as far as this page knows: the name of the last one it
+   sent, and the settings on this layer just after, so it can tell when knobs have moved. */
+let heard = null;
+
+function markHeard(name) {
+  heard = name ? { name, values: JSON.stringify(Object.entries(layerValues()).sort()) } : null;
+  renderHeard();
+}
+
+function heardSound() {
+  if (!heard) return null;
+  return { name: heard.name, edited: JSON.stringify(Object.entries(layerValues()).sort()) !== heard.values };
+}
+
+const heardText = (sound) => (sound ? `${sound.name}${sound.edited ? ", edited" : ""}` : Object.keys(layerValues()).length ? "the settings in the controls" : "not known yet");
+
+// Shows the sound being heard, in the pattern's Sound menu and beside it.
+function renderHeard() {
+  const sound = heardSound();
+  const select = $("pattern-sound");
+  if (select?.options[0]) select.options[0].text = `What's loaded: ${heardText(sound)}`;
+  const line = $("heard-sound");
+  if (line) {
+    line.textContent = `Hearing: ${heardText(sound)}`;
+    line.title = "The sound on the Protein now, as far as this page knows. Saving a pattern set to What's loaded saves it with the mapped settings in the controls.";
+  }
 }
 
 const sameValues = (a, b) => JSON.stringify(Object.entries(a).sort()) === JSON.stringify(Object.entries(b).sort());
@@ -272,7 +301,7 @@ function renderPatternSound() {
   const select = $("pattern-sound");
   if (!select) return;
   const sound = slot().sound;
-  const options = [new Option("Whatever's loaded", "")];
+  const options = [new Option("What's loaded", "")];
   let chosen = sound ? "kept" : "";
   const saved = document.createElement("optgroup");
   saved.label = "Saved sounds";
@@ -293,6 +322,7 @@ function renderPatternSound() {
   if (items.length) select.append(fromLibrary);
   select.value = chosen;
   select.title = sound ? `Pattern ${state.current + 1} plays with "${sound.name}"` : `Pattern ${state.current + 1} plays with whatever sound is loaded`;
+  renderHeard();
 }
 
 function choosePatternSound(value) {
@@ -1447,6 +1477,7 @@ function sendParam(key, value, atTime) {
 
 function setParam(key, value) {
   state.values[key] = value;
+  renderHeard();
   if (state.mappings[key] === undefined) setStatus(`${ProteinParams.BY_ID.get(splitKey(key).id).name} isn't mapped on layer ${splitKey(key).layer} yet. Click Map next to it.`, true);
   else if (!sendParam(key, value)) setStatus("Not sent: no MIDI output connected.", true);
   updateKeyControl(key);
@@ -1589,6 +1620,7 @@ function loadSound() {
   state.varyOriginal = layerValues();
   state.varyLatest = null;
   applySound(onLayer(sound.values));
+  markHeard(sound.name);
   state.varyLatest = layerValues();
   renderVary(false);
   $("sound-name").value = sound.name;
@@ -1672,6 +1704,7 @@ function handleMidiInput(event, port) {
   if (isEcho(first, second, at)) return;
   state.values[key] = second;
   updateKeyControl(key);
+  renderHeard();
   recordKnob(key, second, at);
 }
 
@@ -2063,6 +2096,13 @@ async function savePattern({ asNew = false } = {}) {
     setStatus("Saving patterns as files needs Chrome or Edge on a computer.", true);
     return;
   }
+  // A pattern set to What's loaded is saved with the settings in the controls, and plays
+  // with them from now on, so it sounds the same next time.
+  const before = item.sound;
+  if (!item.sound && Object.keys(layerValues()).length) {
+    const now = heardSound();
+    item.sound = { from: "saved-with-pattern", name: now ? `${now.name}${now.edited ? ", edited" : ""}` : `${item.name || `Pattern ${index + 1}`} sound`, values: layerValues() };
+  }
   try {
     let saved = null;
     if (!asNew && item.fileKey) saved = await patternFiles.save(item.fileKey, () => patternContents(index));
@@ -2070,6 +2110,7 @@ async function savePattern({ asNew = false } = {}) {
       const key = NamedFile.newKey();
       saved = await patternFiles.saveAs(key, item.name || `Pattern ${index + 1}`, () => patternContents(index), { startIn: await patternsStart() });
       if (!saved) {
+        item.sound = before;
         setStatus("Not saved.");
         return;
       }
@@ -2079,10 +2120,12 @@ async function savePattern({ asNew = false } = {}) {
     item.saved = patternSignature(item);
     saveSoon();
     renderPatternName();
+    renderPatternSound();
     if (library.status === "ready") await readPatterns();
     renderLibrary();
-    setStatus(`Saved "${saved.name}"${item.sound ? `, with its sound "${item.sound.name}"` : ""}.`);
+    setStatus(`Saved "${saved.name}"${item.sound ? `, with its sound "${item.sound.name}"` : ". No settings were in the controls, so it was saved without a sound"}.`);
   } catch (error) {
+    item.sound = before;
     setStatus(`Couldn't save it: ${error.message}`, true);
   }
 }
@@ -2413,6 +2456,7 @@ function loadLibrarySettings(item) {
   state.varyOriginal = layerValues();
   state.varyLatest = null;
   applySound(keyed);
+  markHeard(item.name);
   state.varyLatest = layerValues();
   renderVary(false);
   saveSoon();
@@ -2468,6 +2512,7 @@ async function sendWholeSound(item) {
     Object.assign(state.values, ProteinDump.read(found.dump.values, state.readMap.map, state.readMap.fx));
     saveSoon();
   }
+  markHeard(item.name);
   setStatus(`Sent the whole of "${item.name}" to the Protein, all ${total} parts. If the name changed but the sound didn't, say so: the Protein may need longer between parts.`);
 }
 
@@ -3377,6 +3422,7 @@ async function loadAssets(assets) {
   if (values) {
     if (state.preview) stop();
     applySound(values);
+    markHeard(assets.sound.label || "The song's sound");
     resetVary();
     saveSoon();
     sound = state.output ? "Sent the settings to the Protein." : "The settings are in the controls, but there's no MIDI output, so they weren't sent to the Protein.";
