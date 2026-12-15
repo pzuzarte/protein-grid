@@ -250,7 +250,9 @@ function switchTo(index) {
 // library doesn't change the pattern. Only mapped settings can be sent.
 function sendPatternSound() {
   const sound = slot().sound;
-  if (!sound || !state.output) return;
+  // A song from Song Grid plays with the one sound it sent as it started, so the
+  // patterns it plays don't change it.
+  if (!sound || !state.output || state.followingSong) return;
   applySound(onLayer(sound.values));
   markHeard(sound.name);
 }
@@ -3556,6 +3558,7 @@ const link = Sync.connect({
     // Song Grid sends this page its part just before it starts playback.
     song = pendingSong;
     pendingSong = null;
+    state.followingSong = Boolean(song);
     play({ startAt: at, fromLink: true });
     return state.playing;
   },
@@ -3586,7 +3589,10 @@ const announceTempo = () => link.announceTempo({
 });
 
 function play({ startAt = null, fromLink = false } = {}) {
-  if (!fromLink) song = null;
+  if (!fromLink) {
+    song = null;
+    state.followingSong = false;
+  }
   if (song) Object.assign(Sync.songStart(song), { pulse: 0, muted: false });
   if (!state.output) {
     setStatus("No MIDI output connected. Connect the Protein and turn it on.", true);
@@ -3617,6 +3623,7 @@ function allNotesOff(at) {
 }
 
 function stop({ fromLink = false } = {}) {
+  state.followingSong = false;
   state.queued = null;
   if (!state.playing) return;
   if (!fromLink) link.announceStop();
