@@ -3392,7 +3392,7 @@ const notesText = (count) => `${count} note${count === 1 ? "" : "s"}`;
 const filledSlots = () => state.slots.map((item, index) => ({ item, index }))
   .filter(({ item }) => item.notes.length || (item.lanes && Object.keys(item.lanes).length));
 const slotAsset = ({ item, index }) => ({
-  id: `slot:${index}`, ref: index, label: patternLabel(index), length: barsText(item.bars), notes: item.notes.length, data: JSON.parse(JSON.stringify(item)),
+  id: `slot:${index}`, ref: index, label: patternLabel(index), length: barsText(item.bars), notes: item.notes.length, data: JSON.parse(JSON.stringify(item)), ...patternSound(item.sound),
 });
 const slotChoices = () => filledSlots().map(({ item, index }) => ({ id: `slot:${index}`, label: patternLabel(index), meta: `${barsText(item.bars)}, ${notesText(item.notes.length)}` }));
 
@@ -3427,7 +3427,7 @@ async function fetchPicked({ patterns: ids = [], sound = null, sounds = null } =
     if (!item) continue;
     const data = { bars: item.bars, notes: JSON.parse(JSON.stringify(item.notes)) };
     if (item.lanes) data.lanes = JSON.parse(JSON.stringify(item.lanes));
-    picked.push({ id, ref: null, label: item.name, length: barsText(item.bars), notes: item.notes.length, data });
+    picked.push({ id, ref: null, label: item.name, length: barsText(item.bars), notes: item.notes.length, data, ...patternSound(item.sound) });
   }
   // Song Grid can keep several of this grid's sounds, and asks for them as a list.
   const kept = [];
@@ -3437,6 +3437,11 @@ async function fetchPicked({ patterns: ids = [], sound = null, sounds = null } =
   }
   return { patterns: picked, sound: kept[0] || null, sounds: kept };
 }
+
+// The sound a pattern was saved with, as Song Grid keeps a song's sound, on the layer this
+// page plays. If the song has none for this grid, it takes it.
+const patternSound = (sound) => (sound?.values && Object.keys(sound.values).length
+  ? { sound: { id: `pattern:${sound.name}`, label: sound.name, data: { values: onLayer(sound.values) } } } : {});
 
 // One sound Song Grid asked for, by its id in the catalog, ready to keep with a song.
 async function pickedSound(sound) {
@@ -3470,7 +3475,7 @@ function readFilesForSong({ files = [] } = {}) {
     if (item.lanes) data.lanes = JSON.parse(JSON.stringify(item.lanes));
     const sound = item.sound ? JSON.parse(JSON.stringify(item.sound)) : null;
     if (sound) data.sound = sound;
-    patterns.push({ id: `file:${name}`, ref: null, label: name, length: barsText(item.bars), notes: item.notes.length, data });
+    patterns.push({ id: `file:${name}`, ref: null, label: name, length: barsText(item.bars), notes: item.notes.length, data, ...patternSound(item.sound) });
   }
   return { patterns, skipped };
 }
